@@ -1,0 +1,29 @@
+{
+  "name": "trial-master",
+  "private": true,
+  "scripts": {
+    "prepare": "husky install",
+    "check": "npm run check --prefix client && npm run check --prefix server",
+    "check:ci": "npm run check:ci --prefix client && npm run check:ci --prefix server",
+    "check:client": "npm run check --prefix client",
+    "check:server": "npm run check --prefix server"
+  },
+  "lint-staged": {
+    "client/**/*.{ts,tsx}": [
+      "cd client && npm run format",
+      "bash -c 'cd client && npx tsc --noEmit || exit 1'",
+      "cd client && npm run lint:check",
+      "cd client && npm test -- --findRelatedTests"
+    ],
+    "server/**/*.ts": [
+      "cd server && npm run format",
+      "bash -c 'cd server && npx tsc --noEmit || exit 1'",
+      "cd server && npm run lint:check",
+      "cd server && npm test -- --findRelatedTests"
+    ]
+  },
+  "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^16.2.7"
+  }
+}

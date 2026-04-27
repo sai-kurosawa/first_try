@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>権限管理 | 店舗管理システム</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .tab {
+            display: flex;
+            border-bottom: 1px solid #ddd;
+            margin-bottom: 20px;
+        }
+
+        .tab-item {
+            padding: 10px 20px;
+            cursor: pointer;
+            background: #f5f5f5;
+            border: 1px solid #ddd;
+            border-bottom: none;
+            margin-right: 5px;
+        }
+
+        .tab-item.active {
+            background: white;
+            border-bottom: 1px solid white;
+            margin-bottom: -1px;
+            font-weight: bold;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="header">
+        <div class="container">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h1>権限管理</h1>
+                <div>
+                    <span>ユーザー：山田太郎（株式会社ABC）</span>
+                    <a href="login.html" class="btn btn-secondary" style="margin-left: 15px;">ログアウト</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="nav">
+        <div class="container">
+            <ul>
+                <li><a href="staff-dashboard.html">ダッシュボード</a></li>
+                <li><a href="shop-list.html">店舗一覧</a></li>
+                <li><a href="staff-list.html">スタッフ一覧</a></li>
+                <li><a href="#" class="active">権限管理</a></li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- タブ切り替え -->
+        <div class="tab">
+            <div class="tab-item active" id="tab-role">ロール管理</div>
+            <div class="tab-item" id="tab-permission">権限設定</div>
+        </div>
+
+        <!-- ロール管理タブ内容 -->
+        <div class="tab-content active" id="content-role">
+            <!-- 検索フィルター -->
+            <div class="box">
+                <h2>ロール検索</h2>
+                <div class="grid" style="margin-top: 20px;">
+                    <div class="col-6">
+                        <div class="form-group">
+                            <label for="role-name">ロール名</label>
+                            <input type="text" id="role-name" placeholder="ロール名を入力">
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="form-group">
+                            <label for="role-description">説明</label>
+                            <input type="text" id="role-description" placeholder="説明を入力">
+                        </div>
+                    </div>
+                </div>
+                <div style="margin-top: 20px; text-align: right;">
+                    <button class="btn">検索</button>
+                    <button class="btn btn-secondary">リセット</button>
+                </div>
+            </div>
+
+            <!-- アクション -->
+            <div style="margin: 20px 0; text-align: right;">
+                <a href="#" class="btn">新規ロール追加</a>
+            </div>
+
+            <!-- ロール一覧 -->
+            <div class="box">
+                <h2>ロール一覧</h2>
+                <table style="margin-top: 20px;">
+                    <thead>
+                        <tr>
+                            <th>ロール名</th>
+                            <th>説明</th>
+                            <th>割り当てスタッフ数</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>管理者</td>
+                            <td>全機能へのアクセス権を持つ最上位ロール</td>
+                            <td>3名</td>
+                            <td>
+                                <a href="#">編集</a> |
+                                <a href="#">削除</a> |
+                                <a href="#">権限設定</a>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>店長</td>
+                            <td>店舗の管理権限を持つロール</td>
+                            <td>8名</td>
+                            <td>
+                                <a href="#">編集</a> |
+                                <a href="#">削除</a> |
+                                <a href="#">権限設定</a>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>一般スタッフ</td>
+                            <td>基本的な閲覧権限のみを持つロール</td>
+                            <td>15名</td>
+                            <td>
+                                <a href="#">編集</a> |
+                                <a href="#">削除</a> |
+                                <a href="#">権限設定</a>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 権限設定タブ内容 -->
+        <div class="tab-content" id="content-permission">
+            <!-- 権限一覧 -->
+            <div class="box">
+                <h2>権限一覧</h2>
+                <table style="margin-top: 20px;">
+                    <thead>
+                        <tr>
+                            <th>権限名</th>
+                            <th>リソース</th>
+                            <th>アクション</th>
+                            <th>説明</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>店舗閲覧</td>
+                            <td>shop</td>
+                            <td>read</td>
+                            <td>店舗情報の閲覧権限</td>
+                        </tr>
+                        <tr>
+                            <td>店舗編集</td>
+                            <td>shop</td>
+                            <td>write</td>
+                            <td>店舗情報の編集権限</td>
+                        </tr>
+                        <tr>
+                            <td>店舗削除</td>
+                            <td>shop</td>
+                            <td>delete</td>
+                            <td>店舗の削除権限</td>
+                        </tr>
+                        <tr>
+                            <td>スタッフ閲覧</td>
+                            <td>staff</td>
+                            <td>read</td>
+                            <td>スタッフ情報の閲覧権限</td>
+                        </tr>
+                        <tr>
+                            <td>スタッフ編集</td>
+                            <td>staff</td>
+                            <td>write</td>
+                            <td>スタッフ情報の編集権限</td>
+                        </tr>
+                        <tr>
+                            <td>権限管理</td>
+                            <td>permission</td>
+                            <td>manage</td>
+                            <td>権限設定の管理権限</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- 権限とロールのマッピング -->
+            <div class="box">
+                <h2>権限とロールのマッピング</h2>
+                <div class="grid" style="margin-top: 20px;">
+                    <div class="col-6">
+                        <div class="form-group">
+                            <label for="mapping-role">ロール選択</label>
+                            <select id="mapping-role">
+                                <option value="">ロールを選択してください</option>
+                                <option>管理者</option>
+                                <option>店長</option>
+                                <option>一般スタッフ</option>
+                            </select>
+                        </div>
+
+                        <div style="margin-top: 20px;">
+                            <h3>選択されたロールの権限</h3>
+                            <ul style="margin-top: 10px; list-style-type: none;">
+                                <li style="padding: 5px; background: #f0f0f0; margin-bottom: 5px;">
+                                    <input type="checkbox" checked> 店舗閲覧
+                                </li>
+                                <li style="padding: 5px; background: #f0f0f0; margin-bottom: 5px;">
+                                    <input type="checkbox" checked> 店舗編集
+                                </li>
+                                <li style="padding: 5px; background: #f0f0f0; margin-bottom: 5px;">
+                                    <input type="checkbox"> 店舗削除
+                                </li>
+                                <li style="padding: 5px; background: #f0f0f0; margin-bottom: 5px;">
+                                    <input type="checkbox" checked> スタッフ閲覧
+                                </li>
+                                <li style="padding: 5px; background: #f0f0f0; margin-bottom: 5px;">
+                                    <input type="checkbox"> スタッフ編集
+                                </li>
+                                <li style="padding: 5px; background: #f0f0f0; margin-bottom: 5px;">
+                                    <input type="checkbox"> 権限管理
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div style="margin-top: 20px; text-align: right;">
+                            <button class="btn">権限を保存</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // シンプルなタブ切り替え機能
+        document.getElementById('tab-role').addEventListener('click', function () {
+            document.getElementById('tab-role').classList.add('active');
+            document.getElementById('tab-permission').classList.remove('active');
+            document.getElementById('content-role').classList.add('active');
+            document.getElementById('content-permission').classList.remove('active');
+        });
+
+        document.getElementById('tab-permission').addEventListener('click', function () {
+            document.getElementById('tab-permission').classList.add('active');
+            document.getElementById('tab-role').classList.remove('active');
+            document.getElementById('content-permission').classList.add('active');
+            document.getElementById('content-role').classList.remove('active');
+        });
+    </script>
+</body>
+
+</html>

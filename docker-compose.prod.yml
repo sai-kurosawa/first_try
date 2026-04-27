@@ -1,0 +1,116 @@
+services:
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: trial-master-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    restart: always
+    volumes:
+      - ./nginx/app.conf.template:/etc/nginx/templates/app.conf.template:ro
+      - ./data/certbot/conf:/etc/letsencrypt
+      - ./data/certbot/www:/var/www/certbot
+    environment:
+      - DOMAIN_NAME=${DOMAIN_NAME}
+    depends_on:
+      - client
+      - server
+    networks:
+      - trial-master-network
+
+  certbot:
+    image: certbot/certbot
+    container_name: trial-master-certbot
+    restart: always
+    volumes:
+      - ./data/certbot/conf:/etc/letsencrypt
+      - ./data/certbot/www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+    networks:
+      - trial-master-network
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: trial-master-postgres
+    restart: always
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - trial-master-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    image: ${SERVER_IMAGE}
+    container_name: trial-master-server
+    restart: always
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION: 7d
+      PORT: 3001
+      CLIENT_URL: ${CLIENT_URL}
+      FILES_DIR: /app/files
+      LOGS_DIR: /app/logs
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-sendgrid}
+      SENDGRID_API_KEY: ${SENDGRID_API_KEY}
+      SENDGRID_FROM_EMAIL: ${SENDGRID_FROM_EMAIL}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_REJECT_UNAUTHORIZED: ${SMTP_REJECT_UNAUTHORIZED:-true}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-trial_master_admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-gfIeaHwe34hG83}
+      ADMIN_PATH: ${ADMIN_PATH:-x7k9m2p-internal-panel}
+      ADMIN_BASE_PATH: /api
+      GENERATE_MONTHS_AHEAD: ${GENERATE_MONTHS_AHEAD:-3}
+
+    # ports: - '3001:3001'  <-- 削除: 外部からの直接アクセスを遮断
+    volumes:
+      - ./data/files:/app/files
+      - ./data/logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - trial-master-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  client:
+    image: ${CLIENT_IMAGE}
+    container_name: trial-master-client
+    restart: always
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+    # ports: - '80:3000'    <-- 削除: https-portal経由のみにする
+    depends_on:
+      - server
+    networks:
+      - trial-master-network
+
+volumes:
+  postgres_data:
+  https_portal_data:
+  files_data:
+
+networks:
+  trial-master-network:
+    driver: bridge

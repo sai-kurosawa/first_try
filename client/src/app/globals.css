@@ -1,0 +1,126 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* 既存のRGB変数 */
+    --foreground-rgb: 0, 0, 0;
+    --background-start-rgb: 214, 219, 220;
+    --background-end-rgb: 255, 255, 255;
+    
+    /* shadcn/ui CSS変数（ライトモード） */
+    --background: 0 0% 100%;
+    --foreground: 0 0% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 3.9%;
+    --primary: 0 0% 9%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 0 0% 96.1%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 96.1%;
+    --muted-foreground: 0 0% 45.1%;
+    --accent: 0 0% 96.1%;
+    --accent-foreground: 0 0% 9%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 89.8%;
+    --input: 0 0% 89.8%;
+    --ring: 0 0% 3.9%;
+    --radius: 0.5rem;
+  }
+}
+
+/* システムのダークモードに反応しないように、ライトモードを強制 */
+html {
+  color-scheme: light;
+}
+
+body {
+  color: rgb(var(--foreground-rgb));
+  background: linear-gradient(
+      to bottom,
+      transparent,
+      rgb(var(--background-end-rgb))
+    )
+    rgb(var(--background-start-rgb));
+}
+
+/* React Day Picker styles */
+.rdp {
+  --rdp-cell-size: 36px;
+  --rdp-accent-color: #000;
+  --rdp-background-color: #fff;
+  --rdp-accent-color-dark: #000;
+  --rdp-background-color-dark: #1f2937;
+  --rdp-outline: 2px solid var(--rdp-accent-color);
+  --rdp-outline-selected: 2px solid var(--rdp-accent-color);
+  margin: 0;
+}
+
+.rdp-day_selected,
+.rdp-day_selected:focus-visible,
+.rdp-day_selected:hover {
+  background-color: var(--rdp-accent-color);
+  color: white;
+}
+
+.rdp-day:hover:not([disabled]):not(.rdp-day_selected) {
+  background-color: #f3f4f6;
+}
+
+.dark .rdp-day:hover:not([disabled]):not(.rdp-day_selected) {
+  background-color: #374151;
+}
+
+/* カレンダー土日・祝日の色（日本の慣習: 日・祝=赤, 土=青。祝日は日曜と同じ赤、土祝は赤を優先） */
+.rdp .rdp-saturday:not(.rdp-day_selected) {
+  color: #2563eb;
+}
+
+.rdp .rdp-sunday:not(.rdp-day_selected) {
+  color: #dc2626;
+}
+
+/* TipTap Rich Text Editor */
+.ProseMirror {
+  outline: none;
+}
+
+.ProseMirror p {
+  margin: 0.25em 0;
+  min-height: 1em;
+}
+
+.ProseMirror p:first-child {
+  margin-top: 0;
+}
+
+.ProseMirror p:last-child {
+  margin-bottom: 0;
+}
+
+.ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: #9ca3af;
+  pointer-events: none;
+  height: 0;
+}
+
+/* RichTextContent 表示側: 空のp要素にも高さを持たせる */
+.rich-text-display p {
+  min-height: 1em;
+  margin: 0.25em 0;
+}
+
+.rich-text-display p:first-child {
+  margin-top: 0;
+}
+
+.rich-text-display p:last-child {
+  margin-bottom: 0;
+}
+

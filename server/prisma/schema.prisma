@@ -1,0 +1,502 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id                          String                       @id @default(uuid()) @db.Uuid
+  code                        String                       @unique @db.VarChar(50)
+  name                        String                       @db.VarChar(255)
+  email                       String?                      @db.VarChar(255)
+  address                     String?                      @db.VarChar(500)
+  phone                       String?                      @db.VarChar(20)
+  logo                        String?                      @db.VarChar(500)
+  siteName                    String?                      @db.VarChar(100)
+  description                 String?                      @db.Text
+  imageUrl                    String?                      @db.VarChar(500)
+  isActive                    Boolean                      @default(true)
+  createdAt                   DateTime                     @default(now())
+  updatedAt                   DateTime                     @updatedAt
+  courses                     Course[]
+  schedules                   Schedule[]
+  sessions                    Session[]
+  customers                   Customer[]
+  employees                   Employee[]
+  categories                  Category[]
+  reservations                Reservation[]
+  reviews                     Review[]
+  mailTemplates               MailTemplate[]
+  stores                      Store[]
+  passwordResetTokens         PasswordResetToken[]
+  employeeStores              EmployeeStore[]
+  courseReminderMailTemplates CourseReminderMailTemplate[]
+  reservationEmailHistories   ReservationEmailHistory[]
+  reservationMemos            ReservationMemo[]
+  accessLogs                  AccessLog[]
+  holidays                    Holiday[]
+
+  @@map("organizations")
+}
+
+model Employee {
+  id                  String               @id @default(uuid()) @db.Uuid
+  name                String               @db.VarChar(100)
+  email               String               @db.VarChar(255)
+  password            String               @db.VarChar(255)
+  organizationId      String               @db.Uuid
+  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  isActive            Boolean              @default(true)
+  isOwner             Boolean              @default(false)
+  stores              EmployeeStore[]
+  passwordResetTokens PasswordResetToken[]
+  reservationMemos    ReservationMemo[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  @@unique([email, organizationId])
+  @@map("employees")
+}
+
+model PasswordResetToken {
+  id             String       @id @default(uuid()) @db.Uuid
+  token          String       @unique @db.VarChar(255)
+  employee       Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId     String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String       @db.Uuid
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+
+  @@map("password_reset_tokens")
+}
+
+model EmployeeStore {
+  id             String       @id @default(uuid()) @db.Uuid
+  employee       Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId     String       @db.Uuid
+  store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId        String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([employeeId, storeId])
+  @@map("employee_stores")
+}
+
+model Category {
+  id             String       @id @default(uuid()) @db.Uuid
+  name           String       @db.VarChar(255)
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  storeId        String       @db.Uuid
+  store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  rank           Int          @default(0)
+  validStartAt   DateTime?
+  validEndAt     DateTime?
+  isActive       Boolean      @default(true)
+  courses        Course[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([name, organizationId, storeId])
+  @@map("categories")
+}
+
+model Course {
+  id                         String                       @id @default(uuid()) @db.Uuid
+  name                       String                       @db.VarChar(255)
+  description                String                       @db.Text
+  category                   Category?                    @relation(fields: [categoryId], references: [id])
+  categoryId                 String?                      @db.Uuid
+  store                      Store                        @relation(fields: [storeId], references: [id])
+  storeId                    String                       @db.Uuid
+  organization               Organization                 @relation(fields: [organizationId], references: [id])
+  organizationId             String                       @db.Uuid
+  rank                       Int                          @default(0)
+  capacity                   Int
+  duration                   Int
+  basePrice                  Decimal
+  requirements               String?                      @db.Text
+  itemsToBring               String?                      @db.Text
+  notes                      String?                      @db.Text
+  imageUrl                   String?                      @db.VarChar(500)
+  videoUrl                   String?                      @db.VarChar(500)
+  courseListImageUrl         String?                      @db.VarChar(500)
+  courseListDescription      String?                      @db.Text
+  isActive                   Boolean                      @default(true)
+  validStartAt               DateTime?
+  validEndAt                 DateTime?
+  isCancellable              Boolean                      @default(false)
+  cancelHours                Int?
+  acceptStartDays            Int?
+  acceptHours                Int?
+  reservationFormFields      Json?
+  bookingPageDescription     String?                      @db.Text
+  showName                   Boolean                      @default(true)
+  showNameKana               Boolean                      @default(false)
+  showGender                 Boolean                      @default(false)
+  showBirthDate              Boolean                      @default(false)
+  showAge                    Boolean                      @default(false)
+  showPhone                  Boolean                      @default(true)
+  showNotes                  Boolean                      @default(true)
+  showReferralSource         Boolean                      @default(false)
+  showPurpose                Boolean                      @default(false)
+  showParticipantCount       Boolean                      @default(true)
+  confirmationMailTemplate   MailTemplate?                @relation("CourseConfirmationMailTemplate", fields: [confirmationMailTemplateId], references: [id], onDelete: SetNull)
+  confirmationMailTemplateId String?                      @db.Uuid
+  cancelMailTemplate         MailTemplate?                @relation("CourseCancelMailTemplate", fields: [cancelMailTemplateId], references: [id], onDelete: SetNull)
+  cancelMailTemplateId       String?                      @db.Uuid
+  reminderMailTemplates      CourseReminderMailTemplate[]
+  schedules                  Schedule[]
+  sessions                   Session[]
+  reservations               Reservation[]
+  reviews                    Review[]
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime                     @updatedAt
+
+  @@map("courses")
+}
+
+model Schedule {
+  id                String        @id @default(uuid()) @db.Uuid
+  course            Course        @relation(fields: [courseId], references: [id])
+  courseId          String        @db.Uuid
+  store             Store         @relation(fields: [storeId], references: [id])
+  storeId           String        @db.Uuid
+  organization      Organization  @relation(fields: [organizationId], references: [id])
+  organizationId    String        @db.Uuid
+  startTime         String        @db.VarChar(5)
+  endTime           String        @db.VarChar(5)
+  isActive          Boolean       @default(true)
+  recurrencePattern String?       @db.VarChar(50)
+  recurrenceStartAt DateTime?
+  recurrenceEndAt   DateTime?
+  recurrenceCount   Int?
+  exceptionDates    String?       @db.Text
+  sessions          Session[]
+  reservations      Reservation[]
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@map("schedules")
+}
+
+model Session {
+  id             String        @id @default(uuid()) @db.Uuid
+  schedule       Schedule      @relation(fields: [scheduleId], references: [id])
+  scheduleId     String        @db.Uuid
+  course         Course        @relation(fields: [courseId], references: [id])
+  courseId       String        @db.Uuid
+  store          Store         @relation(fields: [storeId], references: [id])
+  storeId        String        @db.Uuid
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  organizationId String        @db.Uuid
+  startAt        DateTime
+  endAt          DateTime
+  isActive       Boolean       @default(true)
+  reservations   Reservation[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  // GET /:organizationCode/:storeCode/general/sessions のパフォーマンス用
+  @@index([organizationId, storeId, courseId, startAt])
+  @@map("sessions")
+}
+
+enum CustomerStatus {
+  NEW
+  ENROLLED
+  ON_LEAVE
+  WITHDRAWN
+  BANNED
+}
+
+model Customer {
+  id             String         @id @default(uuid()) @db.Uuid
+  name           String         @db.VarChar(100)
+  email          String         @db.VarChar(255)
+  phone          String?        @db.VarChar(20)
+  nameKana       String?        @db.VarChar(100)
+  gender         String?        @db.VarChar(20)
+  birthDate      DateTime?
+  age            Int?
+  status         CustomerStatus @default(NEW)
+  store          Store          @relation(fields: [storeId], references: [id])
+  storeId        String         @db.Uuid
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  organizationId String         @db.Uuid
+  reservations   Reservation[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@map("customers")
+}
+
+enum ReservationStatus {
+  NEW
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model Reservation {
+  id               String                    @id @default(uuid()) @db.Uuid
+  session          Session                   @relation(fields: [sessionId], references: [id])
+  sessionId        String                    @db.Uuid
+  customer         Customer                  @relation(fields: [customerId], references: [id])
+  customerId       String                    @db.Uuid
+  name             String?                   @db.VarChar(100)
+  email            String                    @db.VarChar(255)
+  phone            String?                   @db.VarChar(20)
+  nameKana         String?                   @db.VarChar(100)
+  gender           String?                   @db.VarChar(20)
+  birthDate        DateTime?                 @db.Date
+  age              Int?
+  notes            String?                   @db.Text
+  referralSource   String?                   @db.VarChar(100)
+  referralSourceOther String?                @db.Text
+  purpose          String?                   @db.VarChar(100)
+  purposeOther     String?                   @db.Text
+  isOptIn          Boolean                   @default(false)
+  schedule         Schedule                  @relation(fields: [scheduleId], references: [id])
+  scheduleId       String                    @db.Uuid
+  course           Course                    @relation(fields: [courseId], references: [id])
+  courseId         String                    @db.Uuid
+  store            Store                     @relation(fields: [storeId], references: [id])
+  storeId          String                    @db.Uuid
+  organization     Organization              @relation(fields: [organizationId], references: [id])
+  organizationId   String                    @db.Uuid
+  participantCount Int
+  status           ReservationStatus
+  confirmationCode String                    @db.VarChar(50)
+  selectedOptions  Json?
+  utmSource        String?                   @db.VarChar(100)
+  utmMedium        String?                   @db.VarChar(100)
+  utmCampaign      String?                   @db.VarChar(100)
+  utmContent       String?                   @db.VarChar(100)
+  utmTerm          String?                   @db.VarChar(100)
+  fingerprintId    String?                   @db.VarChar(100)
+  visitSessionId   String?                   @db.VarChar(100)
+  reviews          Review[]
+  emailHistories   ReservationEmailHistory[]
+  memos            ReservationMemo[]
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+
+  @@map("reservations")
+}
+
+model Review {
+  id             String       @id @default(uuid()) @db.Uuid
+  reservation    Reservation  @relation(fields: [reservationId], references: [id])
+  reservationId  String       @db.Uuid
+  course         Course       @relation(fields: [courseId], references: [id])
+  courseId       String       @db.Uuid
+  store          Store        @relation(fields: [storeId], references: [id])
+  storeId        String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  organizationId String       @db.Uuid
+  rating         Int
+  comment        String?      @db.Text
+  photoUrls      String?      @db.Text
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@map("reviews")
+}
+
+model MailTemplate {
+  id                  String                       @id @default(uuid()) @db.Uuid
+  organization        Organization                 @relation(fields: [organizationId], references: [id])
+  organizationId      String                       @db.Uuid
+  store               Store                        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId             String                       @db.Uuid
+  name                String                       @db.VarChar(100)
+  titleTemplate       String                       @db.Text
+  bodyTemplate        String                       @db.Text
+  isActive            Boolean
+  emailHistories      ReservationEmailHistory[]
+  reminderCourses     CourseReminderMailTemplate[]
+  confirmationCourses Course[]                     @relation("CourseConfirmationMailTemplate")
+  cancelCourses      Course[]                     @relation("CourseCancelMailTemplate")
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+
+  @@map("mail_templates")
+}
+
+enum EmailDirection {
+  SENT
+  RECEIVED
+}
+
+model CourseReminderMailTemplate {
+  id             String       @id @default(uuid()) @db.Uuid
+  course         Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  courseId       String       @db.Uuid
+  mailTemplate   MailTemplate @relation(fields: [mailTemplateId], references: [id], onDelete: Cascade)
+  mailTemplateId String       @db.Uuid
+  store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId        String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String       @db.Uuid
+  hoursBefore    Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([courseId, mailTemplateId])
+  @@map("course_reminder_mail_templates")
+}
+
+model ReservationEmailHistory {
+  id             String         @id @default(uuid()) @db.Uuid
+  reservation    Reservation    @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  reservationId  String         @db.Uuid
+  mailTemplate   MailTemplate?  @relation(fields: [mailTemplateId], references: [id], onDelete: SetNull)
+  mailTemplateId String?        @db.Uuid
+  store          Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId        String         @db.Uuid
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String         @db.Uuid
+  direction      EmailDirection
+  sentAt         DateTime
+  title          String         @db.VarChar(255)
+  content        String         @db.Text
+  fromEmail      String         @db.VarChar(255)
+  toEmail        String         @db.VarChar(255)
+  hoursBefore    Int?
+  messageId      String?        @db.VarChar(255)
+  inReplyTo      String?        @db.VarChar(255)
+  references     String?        @db.VarChar(500)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@map("reservation_email_histories")
+}
+
+model ReservationMemo {
+  id             String       @id @default(uuid()) @db.Uuid
+  reservation    Reservation  @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  reservationId  String       @db.Uuid
+  employee       Employee     @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  createdBy      String       @db.Uuid
+  store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId        String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String       @db.Uuid
+  content        String       @db.Text
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@map("reservation_memos")
+}
+
+model Store {
+  id                          String                       @id @default(uuid()) @db.Uuid
+  code                        String                       @db.VarChar(50)
+  name                        String                       @db.VarChar(255)
+  email                       String?                      @db.Text
+  postalCode                  String?                      @db.VarChar(10)
+  prefecture                  String?                      @db.VarChar(50)
+  address                     String?                      @db.VarChar(500)
+  phone                       String?                      @db.VarChar(20)
+  logo                        String?                      @db.VarChar(500)
+  siteName                    String?                      @db.VarChar(100)
+  description                 String?                      @db.Text
+  imageUrl                    String?                      @db.VarChar(500)
+  courseListImageUrl          String?                      @db.VarChar(500)
+  courseListDescription       String?                      @db.Text
+  mainColor                   String?                      @db.VarChar(7)
+  returnUrl                   String?                      @db.VarChar(500)
+  contactUrl                  String?                      @db.VarChar(500)
+  ga4MeasurementId            String?                      @db.VarChar(20)
+  gtmContainerId              String?                      @db.VarChar(20)
+  metaPixelId                 String?                      @db.VarChar(20)
+  customScript                String?                      @db.Text
+  conversionScript            String?                      @db.Text
+  isActive                    Boolean                      @default(true)
+  hours                       Json?
+  startTime                   String?                      @db.VarChar(5)
+  endTime                     String?                      @db.VarChar(5)
+  calendarSlotMinutes         Int?                         @default(15)
+  organizationId              String                       @db.Uuid
+  organization                Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt                   DateTime                     @default(now())
+  updatedAt                   DateTime                     @updatedAt
+  sessions                    Session[]
+  schedules                   Schedule[]
+  courses                     Course[]
+  reservations                Reservation[]
+  customers                   Customer[]
+  reviews                     Review[]
+  employees                   EmployeeStore[]
+  categories                  Category[]
+  mailTemplates               MailTemplate[]
+  courseReminderMailTemplates CourseReminderMailTemplate[]
+  reservationEmailHistories   ReservationEmailHistory[]
+  reservationMemos            ReservationMemo[]
+  accessLogs                  AccessLog[]
+  holidays                    Holiday[]
+
+  @@unique([code, organizationId])
+  @@map("stores")
+}
+
+model AccessLog {
+  id             String        @id @default(uuid()) @db.Uuid
+  fingerprintId  String        @db.VarChar(100) // LocalStorageに保存した永続ID
+  visitSessionId String        @db.VarChar(100) // ブラウザを閉じるまでのセッションID
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  organizationId String?       @db.Uuid
+  store          Store?        @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  storeId        String?       @db.Uuid
+
+  // 流入経路
+  url         String  @db.VarChar(2000)
+  referrer    String? @db.VarChar(2000)
+  utmSource   String? @db.VarChar(100)
+  utmMedium   String? @db.VarChar(100)
+  utmCampaign String? @db.VarChar(100)
+
+  // 閲覧環境
+  userAgent String  @db.VarChar(500)
+  browser   String? @db.VarChar(50)
+  os        String? @db.VarChar(50)
+  device    String? @db.VarChar(20) // mobile, desktop, tablet
+  ipAddress String? @db.VarChar(45)
+
+  // 行動データ
+  eventType   String  @default("pageview") @db.VarChar(50) // pageview, click, lead
+  eventTarget String? @db.VarChar(255) // ボタンのIDや商品IDなど
+
+  createdAt DateTime @default(now())
+
+  @@index([fingerprintId])
+  @@index([createdAt])
+  @@map("access_logs")
+}
+
+model Holiday {
+  id             String       @id @default(uuid()) @db.Uuid
+  name           String       @db.VarChar(255)
+  date           DateTime
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  storeId        String       @db.Uuid
+  store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([date, organizationId, storeId])
+  @@map("holidays")
+}

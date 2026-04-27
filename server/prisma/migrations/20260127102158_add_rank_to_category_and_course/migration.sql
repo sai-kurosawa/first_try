@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "categories" ADD COLUMN "rank" INTEGER NOT NULL DEFAULT 0;
+
+-- AlterTable
+ALTER TABLE "courses" ADD COLUMN "rank" INTEGER NOT NULL DEFAULT 0;

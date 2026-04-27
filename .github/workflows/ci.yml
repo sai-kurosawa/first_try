@@ -1,0 +1,383 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  # =================================================================
+  # 変更検出ジョブ
+  # =================================================================
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      client: ${{ steps.filter.outputs.client }}
+      infra: ${{ steps.filter.outputs.infra }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect file changes
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          # PRの場合: PRのベースブランチとの差分を検出
+          # pushの場合: 直前のコミットとの差分を検出
+          base: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          filters: |
+            server:
+              - 'server/**'
+            client:
+              - 'client/**'
+            infra:
+              - 'docker-compose.prod.yml'
+              - 'nginx/**'
+              - 'init-letsencrypt.sh'
+              - '.github/workflows/**'
+
+  # =================================================================
+  # Server Check Job
+  # =================================================================
+  server-check:
+    name: Server - Lint, Format & Test
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: trial_master_user
+          POSTGRES_PASSWORD: trial_master_password
+          POSTGRES_DB: trial_master_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U trial_master_user"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ./server
+        run: npm ci
+
+      - name: Generate Prisma Client
+        working-directory: ./server
+        run: npm run prisma:generate
+
+      - name: Run migrations
+        working-directory: ./server
+        env:
+          DATABASE_URL: postgresql://trial_master_user:trial_master_password@localhost:5432/trial_master_db
+        run: npx prisma migrate deploy
+
+      - name: Check formatting
+        working-directory: ./server
+        run: npx prettier --check "src/**/*.ts"
+
+      - name: Run lint
+        working-directory: ./server
+        run: npm run lint
+
+      - name: Run tests
+        working-directory: ./server
+        env:
+          DATABASE_URL: postgresql://trial_master_user:trial_master_password@localhost:5432/trial_master_db
+        run: npm test -- --coverage
+
+  # =================================================================
+  # Client Check Job
+  # =================================================================
+  client-check:
+    name: Client - Lint, Format & Build
+    needs: changes
+    if: needs.changes.outputs.client == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ./client
+        run: npm ci
+
+      - name: Check formatting
+        working-directory: ./client
+        run: npx prettier --check "src/**/*.{ts,tsx}"
+
+      - name: Run lint
+        working-directory: ./client
+        run: npm run lint
+
+      - name: Run tests
+        working-directory: ./client
+        run: npm test -- --coverage
+
+      - name: Build check
+        working-directory: ./client
+        run: npm run build
+
+  # =================================================================
+  # Build & Deploy Job
+  # =================================================================
+  deploy:
+    name: Build & Deploy
+    needs: [changes, server-check, client-check]
+    # マージ時（push）かつ、main/developブランチのときのみ実行
+    # チェックジョブが成功またはスキップされた場合に実行
+    if: |
+      always() &&
+      github.event_name == 'push' && 
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+      (needs.server-check.result == 'success' || needs.server-check.result == 'skipped') &&
+      (needs.client-check.result == 'success' || needs.client-check.result == 'skipped') &&
+      (needs.changes.outputs.server == 'true' || needs.changes.outputs.client == 'true' || needs.changes.outputs.infra == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # ----------------------------------------------------------------
+      # 環境変数の切り替え (Develop vs Production)
+      # ----------------------------------------------------------------
+      - name: Set env vars for Develop
+        if: github.ref == 'refs/heads/develop'
+        env:
+          DEV_SSH_KEY: ${{ secrets.DEV_SSH_KEY }}
+        run: |
+          echo "ENV_HOST=${{ secrets.DEV_HOST }}" >> $GITHUB_ENV
+          echo "ENV_USERNAME=${{ secrets.DEV_USERNAME }}" >> $GITHUB_ENV
+          # SSH鍵などの複数行/機密データはEOF形式で安全に渡す
+          {
+            echo "ENV_SSH_KEY<<EOF"
+            echo "$DEV_SSH_KEY"
+            echo "EOF"
+          } >> $GITHUB_ENV
+          echo "ENV_POSTGRES_USER=${{ secrets.DEV_POSTGRES_USER }}" >> $GITHUB_ENV
+          echo "ENV_POSTGRES_PASSWORD=${{ secrets.DEV_POSTGRES_PASSWORD }}" >> $GITHUB_ENV
+          echo "ENV_POSTGRES_DB=${{ secrets.DEV_POSTGRES_DB }}" >> $GITHUB_ENV
+          echo "ENV_JWT_SECRET=${{ secrets.DEV_JWT_SECRET }}" >> $GITHUB_ENV
+          echo "ENV_CLIENT_URL=${{ secrets.DEV_CLIENT_URL }}" >> $GITHUB_ENV
+          echo "ENV_NEXT_PUBLIC_API_URL=${{ secrets.DEV_NEXT_PUBLIC_API_URL }}" >> $GITHUB_ENV
+          echo "ENV_DOMAINS_CONFIG=${{ secrets.DEV_DOMAINS_CONFIG }}" >> $GITHUB_ENV
+          echo "ENV_DOMAIN_NAME=${{ secrets.DEV_DOMAIN_NAME }}" >> $GITHUB_ENV
+          echo "ENV_MAIL_PROVIDER=${{ secrets.DEV_MAIL_PROVIDER }}" >> $GITHUB_ENV
+          echo "ENV_SENDGRID_API_KEY=${{ secrets.DEV_SENDGRID_API_KEY }}" >> $GITHUB_ENV
+          echo "ENV_SENDGRID_FROM_EMAIL=${{ secrets.DEV_SENDGRID_FROM_EMAIL }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_HOST=${{ secrets.DEV_SMTP_HOST }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_PORT=${{ secrets.DEV_SMTP_PORT }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_USER=${{ secrets.DEV_SMTP_USER }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_PASSWORD=${{ secrets.DEV_SMTP_PASSWORD }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_FROM_EMAIL=${{ secrets.DEV_SMTP_FROM_EMAIL }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_SECURE=${{ secrets.DEV_SMTP_SECURE }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_REJECT_UNAUTHORIZED=${{ secrets.DEV_SMTP_REJECT_UNAUTHORIZED }}" >> $GITHUB_ENV
+
+      - name: Set env vars for Production
+        if: github.ref == 'refs/heads/main'
+        env:
+          PRD_SSH_KEY: ${{ secrets.PRD_SSH_KEY }}
+        run: |
+          echo "ENV_HOST=${{ secrets.PRD_HOST }}" >> $GITHUB_ENV
+          echo "ENV_USERNAME=${{ secrets.PRD_USERNAME }}" >> $GITHUB_ENV
+          # SSH鍵などの複数行/機密データはEOF形式で安全に渡す
+          {
+            echo "ENV_SSH_KEY<<EOF"
+            echo "$PRD_SSH_KEY"
+            echo "EOF"
+          } >> $GITHUB_ENV
+          echo "ENV_POSTGRES_USER=${{ secrets.PRD_POSTGRES_USER }}" >> $GITHUB_ENV
+          echo "ENV_POSTGRES_PASSWORD=${{ secrets.PRD_POSTGRES_PASSWORD }}" >> $GITHUB_ENV
+          echo "ENV_POSTGRES_DB=${{ secrets.PRD_POSTGRES_DB }}" >> $GITHUB_ENV
+          echo "ENV_JWT_SECRET=${{ secrets.PRD_JWT_SECRET }}" >> $GITHUB_ENV
+          echo "ENV_CLIENT_URL=${{ secrets.PRD_CLIENT_URL }}" >> $GITHUB_ENV
+          echo "ENV_NEXT_PUBLIC_API_URL=${{ secrets.PRD_NEXT_PUBLIC_API_URL }}" >> $GITHUB_ENV
+          echo "ENV_DOMAINS_CONFIG=${{ secrets.PRD_DOMAINS_CONFIG }}" >> $GITHUB_ENV
+          echo "ENV_DOMAIN_NAME=${{ secrets.PRD_DOMAIN_NAME }}" >> $GITHUB_ENV
+          echo "ENV_MAIL_PROVIDER=${{ secrets.PRD_MAIL_PROVIDER }}" >> $GITHUB_ENV
+          echo "ENV_SENDGRID_API_KEY=${{ secrets.PRD_SENDGRID_API_KEY }}" >> $GITHUB_ENV
+          echo "ENV_SENDGRID_FROM_EMAIL=${{ secrets.PRD_SENDGRID_FROM_EMAIL }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_HOST=${{ secrets.PRD_SMTP_HOST }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_PORT=${{ secrets.PRD_SMTP_PORT }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_USER=${{ secrets.PRD_SMTP_USER }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_PASSWORD=${{ secrets.PRD_SMTP_PASSWORD }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_FROM_EMAIL=${{ secrets.PRD_SMTP_FROM_EMAIL }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_SECURE=${{ secrets.PRD_SMTP_SECURE }}" >> $GITHUB_ENV
+          echo "ENV_SMTP_REJECT_UNAUTHORIZED=${{ secrets.PRD_SMTP_REJECT_UNAUTHORIZED }}" >> $GITHUB_ENV
+
+      # ----------------------------------------------------------------
+      # Docker Build & Push
+      # ----------------------------------------------------------------
+      - name: Log in to the Container registry
+        if: needs.changes.outputs.server == 'true' || needs.changes.outputs.client == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        if: needs.changes.outputs.server == 'true' || needs.changes.outputs.client == 'true'
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker-container
+
+      - name: Set image tag based on branch
+        run: |
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "IMAGE_TAG=latest" >> $GITHUB_ENV
+          else
+            echo "IMAGE_TAG=develop" >> $GITHUB_ENV
+          fi
+
+      - name: Build and push Server
+        if: needs.changes.outputs.server == 'true'
+        uses: docker/build-push-action@v5
+        with:
+          context: ./server
+          push: true
+          tags: ghcr.io/${{ github.repository }}/server:${{ env.IMAGE_TAG }}
+          # キャッシュエラー回避のため明示的に無効化
+          cache-from: ""
+          cache-to: ""
+
+      - name: Build and push Client
+        if: needs.changes.outputs.client == 'true'
+        uses: docker/build-push-action@v5
+        with:
+          context: ./client
+          push: true
+          tags: ghcr.io/${{ github.repository }}/client:${{ env.IMAGE_TAG }}
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ env.ENV_NEXT_PUBLIC_API_URL }}
+          # キャッシュエラー回避のため明示的に無効化
+          cache-from: ""
+          cache-to: ""
+
+      # ----------------------------------------------------------------
+      # Deploy to VPS
+      # ----------------------------------------------------------------
+      - name: Create .env file for VPS
+        run: |
+          echo "POSTGRES_USER=${{ env.ENV_POSTGRES_USER }}" >> .env
+          echo "POSTGRES_PASSWORD=${{ env.ENV_POSTGRES_PASSWORD }}" >> .env
+          echo "POSTGRES_DB=${{ env.ENV_POSTGRES_DB }}" >> .env
+          echo "JWT_SECRET=${{ env.ENV_JWT_SECRET }}" >> .env
+          echo "CLIENT_URL=${{ env.ENV_CLIENT_URL }}" >> .env
+          echo "NEXT_PUBLIC_API_URL=${{ env.ENV_NEXT_PUBLIC_API_URL }}" >> .env
+          echo "DOMAINS_CONFIG=${{ env.ENV_DOMAINS_CONFIG }}" >> .env
+          echo "DOMAIN_NAME=${{ env.ENV_DOMAIN_NAME }}" >> .env
+          echo "MAIL_PROVIDER=${{ env.ENV_MAIL_PROVIDER }}" >> .env
+          echo "SENDGRID_API_KEY=${{ env.ENV_SENDGRID_API_KEY }}" >> .env
+          echo "SENDGRID_FROM_EMAIL=${{ env.ENV_SENDGRID_FROM_EMAIL }}" >> .env
+          echo "SMTP_HOST=${{ env.ENV_SMTP_HOST }}" >> .env
+          echo "SMTP_PORT=${{ env.ENV_SMTP_PORT }}" >> .env
+          echo "SMTP_USER=${{ env.ENV_SMTP_USER }}" >> .env
+          echo "SMTP_PASSWORD=${{ env.ENV_SMTP_PASSWORD }}" >> .env
+          echo "SMTP_FROM_EMAIL=${{ env.ENV_SMTP_FROM_EMAIL }}" >> .env
+          echo "SMTP_SECURE=${{ env.ENV_SMTP_SECURE }}" >> .env
+          echo "SMTP_REJECT_UNAUTHORIZED=${{ env.ENV_SMTP_REJECT_UNAUTHORIZED }}" >> .env
+          echo "SERVER_IMAGE=ghcr.io/$(echo ${{ github.repository }} | tr '[:upper:]' '[:lower:]')/server:${{ env.IMAGE_TAG }}" >> .env
+          echo "CLIENT_IMAGE=ghcr.io/$(echo ${{ github.repository }} | tr '[:upper:]' '[:lower:]')/client:${{ env.IMAGE_TAG }}" >> .env
+          # 変更フラグを環境変数として追加
+          echo "SERVER_CHANGED=${{ needs.changes.outputs.server }}" >> .env
+          echo "CLIENT_CHANGED=${{ needs.changes.outputs.client }}" >> .env
+          echo "INFRA_CHANGED=${{ needs.changes.outputs.infra }}" >> .env
+
+      - name: Copy files to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ env.ENV_HOST }}
+          username: ${{ env.ENV_USERNAME }}
+          key: ${{ env.ENV_SSH_KEY }}
+          # 変更されたファイルを転送
+          source: "docker-compose.prod.yml,.env,nginx/app.conf.template,init-letsencrypt.sh,db-backup.sh"
+          target: "/home/${{ env.ENV_USERNAME }}/trial-master"
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ env.ENV_HOST }}
+          username: ${{ env.ENV_USERNAME }}
+          key: ${{ env.ENV_SSH_KEY }}
+          timeout: "30m"
+          command_timeout: "30m"
+          script: |
+            # ターゲットディレクトリはユーザー名によって変わるため動的に
+            cd /home/${{ env.ENV_USERNAME }}/trial-master
+            
+            # 実行権限を付与
+            chmod +x init-letsencrypt.sh db-backup.sh
+            
+            # 環境変数を読み込み
+            source .env
+            
+            echo "${{ secrets.CR_PAT }}" | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
+            
+            # 初回デプロイかどうかを判定（証明書ディレクトリの有無）
+            if [ ! -d "./data/certbot/conf/live/$DOMAIN_NAME" ]; then
+                echo "First time deployment detected. Running init-letsencrypt.sh..."
+                echo "y" | ./init-letsencrypt.sh
+            else
+                # 変更されたサービスだけをプル・再起動
+                SERVICES_TO_UPDATE=""
+                
+                if [ "$SERVER_CHANGED" = "true" ]; then
+                    echo "Server changed. Pulling server image..."
+                    docker compose -f docker-compose.prod.yml pull server
+                    SERVICES_TO_UPDATE="$SERVICES_TO_UPDATE server"
+                fi
+                
+                if [ "$CLIENT_CHANGED" = "true" ]; then
+                    echo "Client changed. Pulling client image..."
+                    docker compose -f docker-compose.prod.yml pull client
+                    SERVICES_TO_UPDATE="$SERVICES_TO_UPDATE client"
+                fi
+                
+                if [ "$INFRA_CHANGED" = "true" ]; then
+                    echo "Infrastructure changed. Updating all services..."
+                    docker compose -f docker-compose.prod.yml pull
+                    docker compose -f docker-compose.prod.yml up -d
+                    echo "Restarting nginx to refresh upstream DNS..."
+                    docker restart trial-master-nginx
+                elif [ -n "$SERVICES_TO_UPDATE" ]; then
+                    echo "Updating services: $SERVICES_TO_UPDATE"
+                    docker compose -f docker-compose.prod.yml up -d $SERVICES_TO_UPDATE
+                    echo "Restarting nginx to refresh upstream DNS..."
+                    docker restart trial-master-nginx
+                else
+                    echo "No changes detected. Skipping deployment."
+                fi
+            fi
+            
+            docker image prune -f

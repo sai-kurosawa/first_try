@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env files
+.env
+.env.local
+.env.*.local
+
+# Build outputs
+dist/
+build/
+.next/
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+logs/
+server/logs/
+# プロダクション環境のログ（必要に応じてコメントアウト）
+# data/logs/
+
+# Test coverage
+coverage/
+.nyc_output/
+
+
+# Uploaded files
+server/files/
+files/
